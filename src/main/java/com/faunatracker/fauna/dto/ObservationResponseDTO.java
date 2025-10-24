@@ -3,8 +3,6 @@ package com.faunatracker.fauna.dto;
 import java.time.LocalDate;
 import java.util.List;
 
-import com.faunatracker.fauna.model.ObservationImage;
-
 import lombok.Getter;
 import lombok.Setter;
 
@@ -20,6 +18,6 @@ public class ObservationResponseDTO {
     private LocalDate observedAt;
     private String username;
     private Boolean isPublic;
-    private List<ObservationImage> images;
+    private List<ObservationImageDTO> images;
 
 }

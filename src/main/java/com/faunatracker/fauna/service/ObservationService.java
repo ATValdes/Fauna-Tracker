@@ -12,9 +12,11 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.faunatracker.fauna.dto.INaturalistObservationDTO;
+import com.faunatracker.fauna.dto.ObservationImageDTO;
 import com.faunatracker.fauna.dto.ObservationRequestDTO;
 import com.faunatracker.fauna.dto.ObservationResponseDTO;
 import com.faunatracker.fauna.exception.ResourceNotFoundException;
@@ -53,18 +55,20 @@ public class ObservationService {
         this.iNaturalistService = iNaturalistService;
     }
 
-    public Page<ObservationResponseDTO> getAllObservations(Pageable pageable, Boolean isAdmin, Long userId) {
-        Page<Observation> observations;
+    // Unused method removed
 
-        if (isAdmin) {
-            observations = observationRepository.findAll(pageable);
-        } else {
-            observations = observationRepository.findByIsPublicTrueOrUserId(userId, pageable);
-        }
-        return observations.map(observationMapper::toDto);
-    }
+    // public Page<ObservationResponseDTO> getAllObservations(Pageable pageable, Boolean isAdmin, Long userId) {
+    //     Page<Observation> observations;
 
-    public ObservationResponseDTO saveObservation(ObservationRequestDTO requestDto, List<MultipartFile> images) throws IOException {
+    //     if (isAdmin) {
+    //         observations = observationRepository.findAll(pageable);
+    //     } else {
+    //         observations = observationRepository.findByIsPublicTrueOrUserId(userId, pageable);
+    //     }
+    //     return observations.map(observationMapper::toDto);
+    // }
+
+    public ObservationResponseDTO saveObservation(@RequestPart("observation") ObservationRequestDTO requestDto, @RequestPart(value = "images", required = false) List<MultipartFile> images) throws IOException {
         //Set the user
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         String username = authentication.getName();
@@ -72,21 +76,32 @@ public class ObservationService {
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
+        if (requestDto.getIsPublic() == null) {
+            requestDto.setIsPublic(true); // default to true if not provided
+        }
         Observation observation = observationMapper.toEntity(requestDto);
         observation.setUser(user);
         Observation savedObservation = observationRepository.save(observation);
-        
-        List<ObservationImage> observationImages = new ArrayList<>();
-        for (MultipartFile file : images) {
-            String fileName = observationImageService.storeImage(file);
-            
-            ObservationImage obsImage = new ObservationImage();
-            obsImage.setImageUrl("/uploads/" + fileName);
-            obsImage.setObservation(savedObservation);
-            observationImages.add(obsImage);
+
+        if (images != null && !images.isEmpty()) {
+            // Save images  
+            List<ObservationImage> observationImages = new ArrayList<>();
+            for (MultipartFile file : images) {
+                if (file != null && !file.isEmpty()) {
+                    // Save the file and get the URL or path
+                String fileName = observationImageService.storeImage(file);
+                
+                ObservationImage obsImage = new ObservationImage();
+                obsImage.setImageUrl("/uploads/" + fileName);
+                obsImage.setObservation(savedObservation);
+                observationImages.add(obsImage);
+                }
+            }
+            if (!observationImages.isEmpty()) {
+                observationImageRepository.saveAll(observationImages);
+            }
         }
-        
-        observationImageRepository.saveAll(observationImages);
+
         return observationMapper.toDto(savedObservation);
     }
 
@@ -143,24 +158,40 @@ public class ObservationService {
         if (result == null) {
             return Collections.emptyList();
         }
-
+        System.out.println("INaturalist returned " + result.size() + " observations."); // Debug log
         return result.stream().map(obs -> {
             ObservationResponseDTO dto = new ObservationResponseDTO();
             dto.setId(obs.getId());
-            dto.setSpecies(obs.getSpecies_guess());
+            dto.setSpecies(
+                obs.getSpecies_guess() != null ? obs.getSpecies_guess()
+                : (obs.getTaxon() != null
+                    ? (obs.getTaxon().getPreferred_common_name() != null
+                        ? obs.getTaxon().getPreferred_common_name()
+                        : obs.getTaxon().getName())
+                    : "Unknown")
+            );
             dto.setNotes(obs.getDescription());
             dto.setLatitude(obs.getGeojson().getCoordinates().get(1));
             dto.setLongitude(obs.getGeojson().getCoordinates().get(0));
             dto.setObservedAt(obs.getObserved_on() != null ? LocalDate.parse(obs.getObserved_on()) : null);
             dto.setUsername("Unknown");
             dto.setIsPublic(true);
-            dto.setImages(obs.getDefault_photo() != null ? List.of(obs.getDefault_photo()).stream().map(photo -> {
-                ObservationImage img = new ObservationImage();
-                img.setImageUrl(photo.getMedium_url());
-                return img;
-            }).toList() : Collections.emptyList());
+            if (obs.getPhotos() != null && !obs.getPhotos().isEmpty()) {
+                dto.setImages(obs.getPhotos().stream().map(photo -> {
+                    ObservationImageDTO img = new ObservationImageDTO();
+                    img.setImageUrl(
+                        photo.getUrl() != null ? photo.getUrl().replace("square", "original") : null
+                    );
+                    return img;
+                }).toList());
+            } else if (obs.getTaxon().getDefault_photo() != null) {
+                ObservationImageDTO img = new ObservationImageDTO();
+                img.setImageUrl(obs.getTaxon().getDefault_photo().getMedium_url().replace("square", "original"));
+                dto.setImages(List.of(img));
+            } else {
+                dto.setImages(Collections.emptyList());
+            }
             return dto;
         }).toList();
-
     }
 }

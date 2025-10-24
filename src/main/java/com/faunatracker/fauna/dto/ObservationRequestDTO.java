@@ -18,13 +18,14 @@ public class ObservationRequestDTO {
     private String notes;
 
     @NotBlank(message = "Latitude is mandatory")
-    private String latitude;
+    private Double latitude;
 
     @NotBlank(message = "Longitude is mandatory")
-    private String longitude;
+    private Double longitude;
 
     @Nullable
     private String observedAt;
 
+    @Nullable
     private Boolean isPublic;
 }

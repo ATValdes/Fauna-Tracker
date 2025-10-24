@@ -15,6 +15,7 @@ com/faunatracker/fauna/service/INaturalistService.class
 com/faunatracker/fauna/security/JwtAuthenticationFilter.class
 com/faunatracker/fauna/config/SecurityConfig.class
 com/faunatracker/fauna/controller/HelloController.class
+com/faunatracker/fauna/dto/ObservationImageDTO.class
 com/faunatracker/fauna/controller/ObservationController.class
 com/faunatracker/fauna/controller/UserController.class
 com/faunatracker/fauna/service/UserService.class
